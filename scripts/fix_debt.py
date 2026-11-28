@@ -436,6 +436,31 @@ SUPPRESSION = re.compile(
     r"eslint-disable|eslint\s+[^*\n]*?:\s*[\"']?(?:off|0)\b|@ts-(?:ignore|expect-error|nocheck)|#\s*noqa"
     r"|ruff\s*:\s*noqa|#\s*type:\s*ignore|mypy\s*:\s*ignore-errors|#\s*pragma\s+warning\s+disable"
     r"|SuppressMessage|<NoWarn>|//\s*ignore(?:_for_file)?:|severity\s*=\s*(?:none|silent)", re.IGNORECASE)
+_RULE_TOKEN = re.compile(r"[\s:=]*([\w.@/-]+)?")
+
+
+def _added_suppressions(diff: str) -> list[str]:
+    """Suppression lines the diff adds, net of the ones it removes in the same file.
+
+    Rewording a suppression's reason removes one line and adds one with the same code before the
+    marker, the same marker and the same rule, so it adds nothing; a new one, or a changed rule, does.
+    """
+    def key(path: str, line: str, match: re.Match[str]) -> tuple[str, str]:
+        rule = _RULE_TOKEN.match(line, match.end()).group(1) or ""
+        return path, re.sub(r"\s+", " ", f"{line[:match.end()].strip()} {rule}".lower())
+
+    path, added, removed, lines = "", Counter(), Counter(), {}
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else line[4:]
+        elif line.startswith(("+", "-")) and not line.startswith("---") and (m := SUPPRESSION.search(line[1:])):
+            k = key(path, line[1:], m)
+            (added if line[0] == "+" else removed)[k] += 1
+            if line[0] == "+":
+                lines.setdefault(k, line[1:].strip())
+    return [lines[k] for k in added if added[k] > removed[k]]
+
+
 # Analyzer and lint settings: a fix changes them only with the user's approval (--allow <file>).
 LINT_CONFIG = re.compile(
     r"(?:^|/)(?:\.?ruff\.toml|pyproject\.toml|setup\.cfg|mypy\.ini|\.editorconfig|\.globalconfig"
@@ -571,9 +596,7 @@ def compute_verdict(project: Path, folder: Path) -> dict:
     outside = [f for f in changed if not (in_item(f, item) or any(in_area(f, a) for a in allow)
                                           or (f in pin_files and TEST_PATH.search(f)))]
     settings = [f for f in changed if LINT_CONFIG.search(f) and f not in allow]
-    added = [line[1:] for line in git(project, "diff", "-U0", f"{item['start']}..HEAD").splitlines()
-             if line.startswith("+") and not line.startswith("+++")]
-    marks = [line.strip() for line in added if SUPPRESSION.search(line)]
+    marks = _added_suppressions(git(project, "diff", "-U0", f"{item['start']}..HEAD"))
     grown = [b for b in BASELINES if _baseline_total(project, "HEAD", b) > _baseline_total(project, item["start"], b)]
     problems = ([f"outside the item: {', '.join(outside)}"] if outside else []) + \
                ([f"analyzer settings changed: {', '.join(settings)}"] if settings else []) + \
