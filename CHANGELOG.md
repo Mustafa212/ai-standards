@@ -11,6 +11,14 @@ Each entry names the rule ID, the layer (base / stack / org) and the enforcement
 
 ## Unreleased
 
+PATCH: new Flutter projects failed `flutter analyze` on Flutter 3.50, which deprecates `package:flutter/material.dart`.
+
+- **The Flutter template imports `package:material_ui/material_ui.dart`** and depends on
+  `material_ui: ^1.11.1`, the standalone Material package. The widget names stay the same.
+- **The RDB-9 lint fixture has two positional bools.** From Dart 3.14
+  `avoid_positional_boolean_parameters` (RDB-9, stack, `[tool]`) flags a function only when it
+  takes two or more, so a single positional bool flag is left to review.
+
 PATCH: an audit exception hid every finding of its target rule, not only the excepted places.
 
 - **An exception no longer hides its whole rule.** `audit.py report` dropped every finding of an
