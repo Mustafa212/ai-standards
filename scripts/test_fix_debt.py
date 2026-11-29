@@ -607,6 +607,25 @@ class VerdictTest(unittest.TestCase):
         self.evidence()
         self.assertIn("suppression", self.check("scope")["reason"])
 
+    def test_rewording_a_suppressions_reason_adds_none(self) -> None:
+        line = "#pragma warning disable CA1031 // {}\n"
+        start = self.commit({"src/calc.cs": line.format("old reason")}, "base")
+        self.set_item(start=start)
+        self.fix(path="src/calc.cs", text=line.format("a clearer reason"))
+        self.evidence(clean=self.run_on(start))
+        self.assertTrue(self.check("scope")["ok"], self.check("scope")["reason"])
+
+    def test_a_second_suppression_or_another_rule_still_stops(self) -> None:
+        base = "#pragma warning disable CA1031 // why\n"
+        for text in (base + base, "#pragma warning disable CA1822 // why\n"):
+            with self.subTest(text=text):
+                git_q("reset", "-q", "--hard", self.start, cwd=self.repo)
+                start = self.commit({"src/calc.cs": base}, "base")
+                self.set_item(start=start)
+                self.fix(path="src/calc.cs", text=text)
+                self.evidence(clean=self.run_on(start))
+                self.assertIn("suppression added", self.check("scope")["reason"])
+
     def test_more_ways_to_silence_a_rule_stop(self) -> None:
         for line in ("# ruff: noqa: PLR0913", "# mypy: ignore-errors", "// @ts-ignore", "// @ts-expect-error",
                      "/* eslint max-params: off */", '[System.Diagnostics.CodeAnalysis.SuppressMessage("x", "y")]',

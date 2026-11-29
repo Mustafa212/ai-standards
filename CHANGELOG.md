@@ -26,6 +26,13 @@ PATCH: an audit exception hid every finding of its target rule, not only the exc
   skip only the excepted places. Now only the linters' findings of that rule are dropped (and counted
   as "not counted"); the auditors' findings stay in the report.
 
+PATCH: fix-debt stopped a fix that only reworded an existing suppression.
+
+- **Rewording a suppression's reason isn't a new suppression.** `fix_debt.py verdict` read every
+  added line with a suppression marker as "suppression added", so a fix that only rewrote a
+  `#pragma warning disable` comment stopped on the scope check. It now counts the markers the diff
+  adds and removes per file, code before the marker and rule, and flags only the ones that grow.
+
 ## 0.23.2 — 2026-11-22
 
 PATCH: the .NET audit failed on projects whose own MSBuild logic is keyed to their Directory.Build files.
